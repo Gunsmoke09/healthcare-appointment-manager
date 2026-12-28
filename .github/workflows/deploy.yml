@@ -1,0 +1,42 @@
+# Deploys to a server that runs a self-hosted GitHub Actions runner and pm2.
+# The original server is no longer available, so this only runs when started by hand.
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: pm2 stop all
+
+      - name: Install and test the backend
+        working-directory: backend
+        run: |
+          npm ci
+          npm test
+
+      - name: Build the frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      # PROD holds the full contents of backend/.env
+      - name: Write the backend environment file
+        working-directory: backend
+        env:
+          PROD_ENV: ${{ secrets.PROD }}
+        run: printf '%s\n' "$PROD_ENV" > .env
+
+      - run: pm2 restart all
